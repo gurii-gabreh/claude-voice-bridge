@@ -384,6 +384,7 @@
        の上部タブ(下線スタイル)に合わせている。 -->
   <div class="tab-row" role="tablist" id="tabRow">
     <button type="button" class="tab-btn active" id="tabBtnInfo" role="tab" aria-selected="true">📋 AI開発情報一覧</button>
+    <button type="button" class="tab-btn" id="tabBtnTasks" role="tab" aria-selected="false">🗂 未完了タスク</button>
     <button type="button" class="tab-btn" id="tabBtnJournal" role="tab" aria-selected="false">📓 ジャーナル面談</button>
   </div>
 
@@ -451,18 +452,6 @@
     <div id="audit-status"></div>
   </section>
 
-  <!-- 2026-12-06追加、ユーザー指示「サイドアプリにはいままでの画面からタスクを取得と、task.jsonから取得するボタンを
-       それぞれ分けて作って」(PC拡張とスマホ版の両方・アプリごとに折りたたみ)。スマホ版は操作対象の入力欄が無いため、
-       タップでクリップボードへコピーする(定例文と同じ)。ブラウザが読むのでClaudeのクレジットは使わない。 -->
-  <details class="collapsible-block" id="ptd-tasks-block">
-    <summary class="collapsible-summary">🗂 tasks.jsonの未完了(アプリ別、タップでコピー)</summary>
-    <div class="collapsible-body">
-      <div class="btn-row"><button id="load-ptd-tasks-btn" type="button">📥 tasks.jsonの未完了を読み込む</button></div>
-      <div id="ptd-tasks-status" class="sub"></div>
-      <div id="ptd-tasks-list" class="phrase-list"></div>
-    </div>
-  </details>
-
   <details class="collapsible-block">
     <summary class="collapsible-summary">📌 定例文(タップでコピー)</summary>
     <div class="collapsible-body">
@@ -478,6 +467,16 @@
   </details>
 
   </div><!-- /#viewInfo -->
+
+  <!-- 2026-12-06追加、ユーザー指示「未完了のタスク用にタブ作ってわけて」。progress-tracker-dashboardの
+       data/tasks.json(正本)から未完了(完了・中止・スキップ以外)を読み、アプリ別の折りたたみで表示する。
+       タップで「【状態】【アプリ】【タスクID】件名」をコピー(スマホ版には操作対象の入力欄が無いため)。
+       ブラウザが読むのでClaudeのクレジットは使わない。 -->
+  <div class="tab-view" id="viewTasks" style="display:none;">
+    <div class="btn-row"><button id="load-ptd-tasks-btn" type="button">📥 最新に更新</button></div>
+    <div id="ptd-tasks-status" class="sub"></div>
+    <div id="ptd-tasks-list" class="phrase-list"></div>
+  </div><!-- /#viewTasks -->
 
   <!-- 2026-09-27追加(CVB-002)、ユーザー指示「1日の振り返りをAIと面談しながらやりたい」。
        面談そのものはGeminiアプリ(Gemini Live+Gems)側で行い、ここでは(1)Gem設定用の
@@ -1035,20 +1034,29 @@
   const viewJournalEl = document.getElementById("viewJournal");
   let journalHistoryLoaded = false;
 
+  // 2026-12-06変更: 「🗂 未完了タスク」タブを追加し3タブ構成にした。未完了タブは初めて開いたときに読み込む。
+  const tabBtnTasksEl = document.getElementById("tabBtnTasks");
+  const viewTasksEl = document.getElementById("viewTasks");
+  let ptdTasksLoaded = false;
   function setTopTab(tab) {
-    const isInfo = tab === "info";
-    tabBtnInfoEl.classList.toggle("active", isInfo);
-    tabBtnJournalEl.classList.toggle("active", !isInfo);
-    tabBtnInfoEl.setAttribute("aria-selected", String(isInfo));
-    tabBtnJournalEl.setAttribute("aria-selected", String(!isInfo));
-    viewInfoEl.style.display = isInfo ? "block" : "none";
-    viewJournalEl.style.display = isInfo ? "none" : "block";
-    if (!isInfo && !journalHistoryLoaded) {
+    const tabs = { info: [tabBtnInfoEl, viewInfoEl], tasks: [tabBtnTasksEl, viewTasksEl], journal: [tabBtnJournalEl, viewJournalEl] };
+    Object.keys(tabs).forEach((k) => {
+      const on = k === tab;
+      tabs[k][0].classList.toggle("active", on);
+      tabs[k][0].setAttribute("aria-selected", String(on));
+      tabs[k][1].style.display = on ? "block" : "none";
+    });
+    if (tab === "journal" && !journalHistoryLoaded) {
       journalHistoryLoaded = true;
       loadJournalHistory();
     }
+    if (tab === "tasks" && !ptdTasksLoaded) {
+      ptdTasksLoaded = true;
+      loadPtdTasks();
+    }
   }
   tabBtnInfoEl.addEventListener("click", () => setTopTab("info"));
+  tabBtnTasksEl.addEventListener("click", () => setTopTab("tasks"));
   tabBtnJournalEl.addEventListener("click", () => setTopTab("journal"));
 
   // ---- ジャーナル面談 ----
