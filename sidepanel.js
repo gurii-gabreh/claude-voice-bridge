@@ -597,6 +597,82 @@
     });
   })();
   chrome.storage.local.get("cvb_plan_items").then((st) => { if (st && st.cvb_plan_items) renderPlanItems(st.cvb_plan_items); });
+  // 2026-12-06追加、ユーザー指示「task.jsonから取得するボタンを分けて作って」: progress-tracker-dashboardの
+  // data/tasks.json(正本)から未完了タスクを読み、アプリ(repo)ごとの折りたたみで並べる。押すと
+  // 「【状態】【アプリ】【タスクID】件名」を入力欄へ挿入する(計画のタスクと同じ動き)。
+  const PTD_TASKS_RAW_URL = "https://raw.githubusercontent.com/gurii-gabreh/progress-tracker-dashboard/main/data/tasks.json";
+  const ptdTasksListEl = document.getElementById("ptd-tasks-list");
+  const ptdTasksEmptyEl = document.getElementById("ptd-tasks-empty");
+  function extractOpenTasks(json) {
+    const out = [];
+    const walk = (arr) => (arr || []).forEach((t) => {
+      const st = String(t.status || "");
+      if (t.id && !/^(完了|中止|スキップ)/.test(st)) {
+        out.push({ id: t.id, repo: t.repo || "不明", status: st || "未設定", title: t.title || t.task || "" });
+      }
+      walk(t.subtasks);
+    });
+    walk(json && json.tasks);
+    const key = (id) => { const m = /^([A-Za-z]+)-(\d+)/.exec(id); return m ? [m[1], Number(m[2])] : [id, 0]; };
+    out.sort((a, b) => { const x = key(a.id), y = key(b.id); return x[0] === y[0] ? x[1] - y[1] : (x[0] < y[0] ? -1 : 1); });
+    return out;
+  }
+  function renderPtdTasks(list) {
+    ptdTasksListEl.innerHTML = "";
+    ptdTasksEmptyEl.style.display = list && list.length ? "none" : "block";
+    if (list && !list.length) ptdTasksEmptyEl.textContent = "未完了のタスクはありません。";
+    const byRepo = {};
+    (list || []).forEach((t) => { (byRepo[t.repo] = byRepo[t.repo] || []).push(t); });
+    Object.keys(byRepo).sort().forEach((repo) => {
+      const d = document.createElement("details");
+      d.className = "collapsible-block";
+      const sm = document.createElement("summary");
+      sm.className = "collapsible-summary";
+      sm.textContent = `${repo}(${byRepo[repo].length}件)`;
+      const body = document.createElement("div");
+      body.className = "collapsible-body";
+      body.style.cssText = "display:flex;flex-direction:column;gap:6px;";
+      byRepo[repo].forEach((t) => {
+        const text = `【${t.status}】【${t.repo}】【${t.id}】${t.title}`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "phrase-btn";
+        btn.textContent = text;
+        btn.title = text;
+        btn.addEventListener("click", async () => {
+          const tabId = await getActiveTabId();
+          if (!tabId) { commandsStatusEl.textContent = "Claudeのタブを開いて、アクティブにしてください"; return; }
+          try {
+            const res = await chrome.tabs.sendMessage(tabId, { type: "cvb-insert-text", text });
+            if (!res || !res.ok) commandsStatusEl.textContent = "入力欄が見つかりませんでした";
+          } catch (e) {
+            commandsStatusEl.textContent = "ページとの通信に失敗しました(ページを再読み込みしてください)";
+          }
+        });
+        body.appendChild(btn);
+      });
+      d.appendChild(sm);
+      d.appendChild(body);
+      ptdTasksListEl.appendChild(d);
+    });
+  }
+  async function loadPtdTasks() {
+    commandsStatusEl.textContent = "tasks.jsonを読み込み中…";
+    try {
+      const res = await fetch(`${PTD_TASKS_RAW_URL}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) { commandsStatusEl.textContent = `tasks.jsonの読み込みに失敗しました(HTTP ${res.status})`; return; }
+      const list = extractOpenTasks(await res.json());
+      await chrome.storage.local.set({ cvb_ptd_open_tasks: list });
+      renderPtdTasks(list);
+      document.getElementById("ptd-tasks-block").open = true;
+      commandsStatusEl.textContent = `tasks.jsonの未完了を読み込みました(${list.length}件)`;
+    } catch (e) {
+      console.log("[cvb-panel] tasks.jsonの読み込みに失敗:", e);
+      commandsStatusEl.textContent = "tasks.jsonの読み込みに失敗しました(通信エラー)";
+    }
+  }
+  chrome.storage.local.get("cvb_ptd_open_tasks").then((st) => { if (st && st.cvb_ptd_open_tasks) renderPtdTasks(st.cvb_ptd_open_tasks); });
+  document.getElementById("load-ptd-tasks-btn").addEventListener("click", loadPtdTasks);
   document.getElementById("load-templates-json-btn").addEventListener("click", async () => {
     const okT = await loadTemplatesOnly();
     const tMsg = commandsStatusEl.textContent;

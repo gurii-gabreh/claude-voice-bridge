@@ -451,6 +451,18 @@
     <div id="audit-status"></div>
   </section>
 
+  <!-- 2026-12-06追加、ユーザー指示「サイドアプリにはいままでの画面からタスクを取得と、task.jsonから取得するボタンを
+       それぞれ分けて作って」(PC拡張とスマホ版の両方・アプリごとに折りたたみ)。スマホ版は操作対象の入力欄が無いため、
+       タップでクリップボードへコピーする(定例文と同じ)。ブラウザが読むのでClaudeのクレジットは使わない。 -->
+  <details class="collapsible-block" id="ptd-tasks-block">
+    <summary class="collapsible-summary">🗂 tasks.jsonの未完了(アプリ別、タップでコピー)</summary>
+    <div class="collapsible-body">
+      <div class="btn-row"><button id="load-ptd-tasks-btn" type="button">📥 tasks.jsonの未完了を読み込む</button></div>
+      <div id="ptd-tasks-status" class="sub"></div>
+      <div id="ptd-tasks-list" class="phrase-list"></div>
+    </div>
+  </details>
+
   <details class="collapsible-block">
     <summary class="collapsible-summary">📌 定例文(タップでコピー)</summary>
     <div class="collapsible-body">
@@ -677,6 +689,65 @@
       }
     });
   }
+
+  // 2026-12-06追加: progress-tracker-dashboardのdata/tasks.json(正本)から未完了タスクを読み、
+  // アプリ(repo)ごとの折りたたみで並べる。タップで「【状態】【アプリ】【タスクID】件名」をコピーする。
+  const PTD_TASKS_RAW_URL = "https://raw.githubusercontent.com/gurii-gabreh/progress-tracker-dashboard/main/data/tasks.json";
+  function extractOpenTasks(json) {
+    const out = [];
+    const walk = (arr) => (arr || []).forEach((t) => {
+      const st = String(t.status || "");
+      if (t.id && !/^(完了|中止|スキップ)/.test(st)) {
+        out.push({ id: t.id, repo: t.repo || "不明", status: st || "未設定", title: t.title || t.task || "" });
+      }
+      walk(t.subtasks);
+    });
+    walk(json && json.tasks);
+    const key = (id) => { const m = /^([A-Za-z]+)-(\d+)/.exec(id); return m ? [m[1], Number(m[2])] : [id, 0]; };
+    out.sort((a, b) => { const x = key(a.id), y = key(b.id); return x[0] === y[0] ? x[1] - y[1] : (x[0] < y[0] ? -1 : 1); });
+    return out;
+  }
+  function renderPtdTasks(list) {
+    const listEl = document.getElementById("ptd-tasks-list");
+    listEl.innerHTML = "";
+    const byRepo = {};
+    list.forEach((t) => { (byRepo[t.repo] = byRepo[t.repo] || []).push(t); });
+    Object.keys(byRepo).sort().forEach((repo) => {
+      const d = document.createElement("details");
+      d.className = "collapsible-block";
+      const sm = document.createElement("summary");
+      sm.className = "collapsible-summary";
+      sm.textContent = `${repo}(${byRepo[repo].length}件)`;
+      const body = document.createElement("div");
+      body.className = "collapsible-body phrase-list";
+      byRepo[repo].forEach((t) => {
+        const text = `【${t.status}】【${t.repo}】【${t.id}】${t.title}`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "phrase-btn";
+        btn.textContent = text;
+        btn.addEventListener("click", () => copyToClipboard(text, btn));
+        body.appendChild(btn);
+      });
+      d.appendChild(sm);
+      d.appendChild(body);
+      listEl.appendChild(d);
+    });
+  }
+  async function loadPtdTasks() {
+    const statusEl = document.getElementById("ptd-tasks-status");
+    statusEl.textContent = "読み込み中…";
+    try {
+      const res = await fetch(`${PTD_TASKS_RAW_URL}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) { statusEl.textContent = `読み込みに失敗しました(HTTP ${res.status})`; return; }
+      const list = extractOpenTasks(await res.json());
+      renderPtdTasks(list);
+      statusEl.textContent = list.length ? `未完了${list.length}件を読み込みました` : "未完了のタスクはありません";
+    } catch (e) {
+      statusEl.textContent = "読み込みに失敗しました(通信エラー)";
+    }
+  }
+  document.getElementById("load-ptd-tasks-btn").addEventListener("click", loadPtdTasks);
 
   async function loadAll() {
     refreshStatusEl.textContent = "読み込み中…";

@@ -609,6 +609,7 @@
   <div id="top-view-commands">
     <div id="commands-load-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px;">
       <button id="load-templates-json-btn" type="button" title="GitHub上のdata/templates.jsonから定例文・スキル呼び出し文言を最新にし、開いているClaudeのタブの「計画」欄から件名を読み込みます">📥 最新の定例文・計画を読み込む</button>
+      <button id="load-ptd-tasks-btn" type="button" title="GitHub上のprogress-tracker-dashboardのdata/tasks.jsonから未完了のタスクを読み込みます(画面の「計画」欄とは別。ルームを作り直した後でも見られます)">📥 tasks.jsonの未完了を読み込む</button>
       <span id="commands-status" style="font-size:11px;color:var(--ink-soft)"></span>
     </div>
   <div id="phrases-section">
@@ -620,6 +621,16 @@
       <div class="collapsible-body">
         <div id="plan-buttons" style="display:flex;flex-direction:column;gap:6px;"></div>
         <div id="plan-empty" style="font-size:11px;color:var(--ink-soft)">まだ読み込んでいません。Claudeのタブで右の「計画」欄を開いた状態で「📥 最新の定例文・計画を読み込む」を押してください。</div>
+      </div>
+    </details>
+    <!-- 2026-12-06追加、ユーザー指示「サイドアプリにはいままでの画面からタスクを取得と、task.jsonから取得するボタンを
+         それぞれ分けて作って」(アプリごとに折りたたみ・押すと入力欄に挿入)。画面の「計画」欄はルームを作り直すと空になる
+         ため、正本のtasks.jsonから未完了を読む。ブラウザが読むのでClaudeのクレジットは使わない。 -->
+    <details class="collapsible-block" id="ptd-tasks-block">
+      <summary class="collapsible-summary">🗂 tasks.jsonの未完了(アプリ別、押すと入力欄に反映)</summary>
+      <div class="collapsible-body">
+        <div id="ptd-tasks-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div id="ptd-tasks-empty" style="font-size:11px;color:var(--ink-soft)">まだ読み込んでいません。「📥 tasks.jsonの未完了を読み込む」を押してください。</div>
       </div>
     </details>
     <details class="collapsible-block">
